@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>엑셀 취합기</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --text:#1f2933; --sub:#667085; --line:#e4e7ec;
+  --primary:#1f7a4d; --primary-d:#176139; --primary-l:#e8f5ee; --warn:#b54708; --warn-bg:#fff4e5;
+  --bar:#7cc5a0; --danger:#c0392b;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#14171a; --card:#1d2125; --text:#e6e9ec; --sub:#98a2b3; --line:#2f353b;
+    --primary:#3fb27a; --primary-d:#2f9a66; --primary-l:#1b2e25; --warn:#f5b361; --warn-bg:#33281a;
+    --bar:#2f7a56; --danger:#ef6b5b;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  font-size:15px;line-height:1.5}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 16px 60px}
+h1{font-size:24px;margin:0 0 4px}
+.lead{color:var(--sub);margin:0 0 22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.step{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--primary);color:#fff;
+  font-size:13px;align-items:center;justify-content:center;flex:none}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:30px 16px;text-align:center;cursor:pointer;
+  transition:.15s;color:var(--sub)}
+.drop.over,.drop:hover{border-color:var(--primary);background:var(--primary-l);color:var(--text)}
+.drop b{color:var(--text);font-size:16px}
+button,.btn{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);
+  color:var(--text);padding:7px 14px}
+button:hover{border-color:var(--primary)}
+button.primary{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+button.primary:hover{background:var(--primary-d)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.link{border:0;background:none;color:var(--danger);padding:2px 6px}
+.files{margin-top:14px;display:flex;flex-direction:column;gap:8px}
+.file{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:8px;padding:8px 12px;flex-wrap:wrap}
+.file .nm{font-weight:600;flex:1;min-width:140px;word-break:break-all}
+.file .meta{color:var(--sub);font-size:13px}
+.sheets{display:flex;gap:10px;flex-wrap:wrap;font-size:13px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 22px;align-items:end}
+.opts label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--sub)}
+.opts label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--text);font-size:14px}
+select,input[type=number],input[type=text]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;
+  background:var(--card);color:var(--text);width:100%}
+.notice{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:9px 12px;margin-top:12px;font-size:14px}
+.notice.ok{background:var(--primary-l);color:var(--primary)}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.stat{background:var(--primary-l);border-radius:8px;padding:8px 14px}
+.stat b{font-size:20px;display:block;line-height:1.2}
+.stat span{font-size:12px;color:var(--sub)}
+.bar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:10px}
+.tw{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--primary-l);cursor:pointer;user-select:none;z-index:1}
+td.n,th.n{text-align:right}
+tr:last-child td{border-bottom:0}
+.cnt{display:flex;align-items:center;gap:8px}
+.cnt i{display:block;height:10px;background:var(--bar);border-radius:3px}
+.dl{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.small{font-size:13px;color:var(--sub)}
+.empty{color:var(--sub);text-align:center;padding:22px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📊 엑셀 취합기</h1>
+  <p class="lead">여러 개의 엑셀(.xlsx / .xls / .csv) 파일을 올리면 하나의 표로 합치고, 항목별 집계까지 만들어 줍니다. 파일은 이 컴퓨터 안에서만 처리되며 외부로 전송되지 않습니다.</p>
+
+  <div class="card">
+    <h2><span class="step">1</span>파일 올리기</h2>
+    <div class="drop" id="drop">
+      <b>여기에 파일을 끌어다 놓거나 클릭해서 선택</b><br>
+      <span class="small">여러 파일을 한 번에 선택할 수 있습니다 (예: 1반.xlsx, 2반.xlsx, 3반.xlsx …)</span>
+    </div>
+    <input type="file" id="fi" accept=".xlsx,.xls,.xlsm,.csv" multiple class="hidden">
+    <div class="files" id="files"></div>
+    <div id="fileTools" class="hidden" style="margin-top:10px"><button id="clearAll" class="link">전체 삭제</button></div>
+  </div>
+
+  <div class="card" id="optCard">
+    <h2><span class="step">2</span>취합 옵션</h2>
+    <div class="opts">
+      <label>헤더(제목) 행 번호
+        <input type="number" id="hdr" min="1" value="1">
+      </label>
+      <label>중복 처리
+        <select id="dedupe"></select>
+      </label>
+      <label class="chk"><input type="checkbox" id="addSheet"> 시트명 열 추가</label>
+      <label class="chk"><input type="checkbox" id="skipEmpty" checked> 빈 행 제외</label>
+    </div>
+    <div id="warn"></div>
+  </div>
+
+  <div class="card" id="resCard">
+    <h2><span class="step">3</span>취합 결과</h2>
+    <div id="resBody"><div class="empty">파일을 올리면 결과가 여기에 표시됩니다.</div></div>
+  </div>
+
+  <div class="card hidden" id="sumCard">
+    <h2><span class="step">4</span>항목별 집계</h2>
+    <div class="opts" style="margin-bottom:14px">
+      <label>집계할 열
+        <select id="sumCol"></select>
+      </label>
+    </div>
+    <div id="sumBody"></div>
+  </div>
+
+  <div class="card hidden" id="dlCard">
+    <h2><span class="step">5</span>내려받기</h2>
+    <div class="dl">
+      <button class="primary" id="dlXlsx">엑셀(.xlsx)로 저장</button>
+      <button id="dlCsv">CSV로 저장</button>
+      <span class="small">엑셀 파일에는 「통합」「집계」「출처별 교차집계」 시트가 함께 들어갑니다.</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  if (typeof XLSX === 'undefined') {
+    document.querySelector('.wrap').insertAdjacentHTML('afterbegin',
+      '<div class="notice">엑셀 처리 라이브러리(SheetJS)를 불러오지 못했습니다. 인터넷에 연결된 상태에서 다시 열어 주세요.</div>');
+    return;
+  }
+
+  var $ = function(id){ return document.getElementById(id); };
+  var S = { files: [], cols: [], rows: [], dupInfo: [], mismatch: [], dedupe: '__none', sumCol: '', sortKey: null, sortDir: 1, q: '' };
+  var SRC = '파일명', SHEET = '시트명';
+
+  function esc(v){ return String(v).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function stripExt(n){ return n.replace(/\.[^.]+$/, ''); }
+  function nat(a,b){ return a.localeCompare(b, 'ko', {numeric:true}); }
+
+  /* ---------- 파일 읽기 ---------- */
+  var drop = $('drop'), fi = $('fi');
+  drop.addEventListener('click', function(){ fi.click(); });
+  fi.addEventListener('change', function(){ addFiles(fi.files); fi.value=''; });
+  ['dragenter','dragover'].forEach(function(e){ drop.addEventListener(e, function(ev){ ev.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave','drop'].forEach(function(e){ drop.addEventListener(e, function(ev){ ev.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function(ev){ addFiles(ev.dataTransfer.files); });
+  window.addEventListener('dragover', function(e){ e.preventDefault(); });
+  window.addEventListener('drop', function(e){ e.preventDefault(); });
+
+  function addFiles(list){
+    var arr = Array.prototype.slice.call(list).filter(function(f){ return /\.(xlsx|xls|xlsm|csv)$/i.test(f.name); });
+    if (!arr.length) { alert('엑셀(.xlsx, .xls) 또는 CSV 파일만 올릴 수 있습니다.'); return; }
+    var jobs = arr.map(function(f){
+      if (S.files.some(function(x){ return x.name === f.name && x.size === f.size; })) return Promise.resolve();
+      return f.arrayBuffer().then(function(buf){
+        var wb = XLSX.read(buf, {type:'array'});
+        var sheets = wb.SheetNames.map(function(sn){
+          var aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, defval:'', raw:true, blankrows:true});
+          return { name: sn, aoa: aoa, use: true };
+        });
+        S.files.push({ name: f.name, size: f.size, sheets: sheets });
+      }).catch(function(){ alert('"' + f.name + '" 파일을 읽을 수 없습니다. (암호가 걸렸거나 손상된 파일일 수 있습니다)'); });
+    });
+    Promise.all(jobs).then(function(){
+      S.files.sort(function(a,b){ return nat(a.name, b.name); });
+      refresh();
+    });
+  }
+
+  function renderFiles(){
+    var box = $('files');
+    box.innerHTML = '';
+    S.files.forEach(function(f, i){
+      var d = document.createElement('div'); d.className = 'file';
+      var total = f.sheets.reduce(function(s, sh){ return s + (sh.use ? Math.max(0, sh.aoa.length) : 0); }, 0);
+      var h = '<span class="nm">📄 ' + esc(f.name) + '</span>';
+      if (f.sheets.length > 1) {
+        h += '<span class="sheets">' + f.sheets.map(function(sh, j){
+          return '<label><input type="checkbox" data-f="'+i+'" data-s="'+j+'" ' + (sh.use?'checked':'') + '> ' + esc(sh.name) + '</label>';
+        }).join('') + '</span>';
+      } else {
+        h += '<span class="meta">시트: ' + esc(f.sheets[0] ? f.sheets[0].name : '-') + '</span>';
+      }
+      h += '<button class="link" data-del="'+i+'">삭제</button>';
+      d.innerHTML = h;
+      box.appendChild(d);
+    });
+    $('fileTools').classList.toggle('hidden', !S.files.length);
+  }
+  $('files').addEventListener('change', function(e){
+    var t = e.target;
+    if (t.dataset.f !== undefined) { S.files[+t.dataset.f].sheets[+t.dataset.s].use = t.checked; refresh(); }
+  });
+  $('files').addEventListener('click', function(e){
+    if (e.target.dataset.del !== undefined) { S.files.splice(+e.target.dataset.del, 1); refresh(); }
+  });
+  $('clearAll').addEventListener('click', function(){ S.files = []; refresh(); });
+
+  /* ---------- 취합 ---------- */
+  function cellStr(v){ return v === null || v === undefined ? '' : String(v).trim(); }
+
+  function merge(){
+    var hdrRow = Math.max(1, parseInt($('hdr').value, 10) || 1);
+    var addSheet = $('addSheet').checked, skipEmpty = $('skipEmpty').checked;
+    var cols = [], colSet = {}, rows = [], mismatch = [], firstSig = null;
+
+    function addCol(c){ if (!colSet[c]) { colSet[c] = 1; cols.push(c); } }
+    if (addSheet) addCol(SHEET);
+
+    S.files.forEach(function(f){
+      f.sheets.forEach(function(sh){
+        if (!sh.use) return;
+        var head = sh.aoa[hdrRow - 1];
+        if (!head) return;
+        var seen = {}, names = head.map(function(h, i){
+          var n = cellStr(h) || ('열' + (i + 1));
+          if (seen[n]) { seen[n]++; n = n + '_' + seen[n]; } else seen[n] = 1;
+          return n;
+        });
+        // 완전히 빈 끝 열 제거
+        var last = head.length - 1;
+        while (last >= 0 && !cellStr(head[last])) {
+          var anyData = sh.aoa.slice(hdrRow).some(function(r){ return cellStr(r[last]) !== ''; });
+          if (anyData) break; last--;
+        }
+        names = names.slice(0, last + 1);
+        if (!names.length) return;
+
+        var sig = names.join('|');
+        if (firstSig === null) firstSig = sig;
+        else if (sig !== firstSig) mismatch.push(f.name + (f.sheets.length > 1 ? ' [' + sh.name + ']' : ''));
+
+        names.forEach(addCol);
+        sh.aoa.slice(hdrRow).forEach(function(r){
+          var obj = {}, has = false;
+          names.forEach(function(n, i){
+            var v = r[i] === undefined ? '' : r[i];
+            if (typeof v === 'string') v = v.trim();
+            obj[n] = v;
+            if (v !== '') has = true;
+          });
+          if (skipEmpty && !has) return;
+          obj.__src = stripExt(f.name);
+          if (addSheet) obj[SHEET] = sh.name;
+          rows.push(obj);
+        });
+      });
+    });
+
+    // 출처/시트 열을 앞쪽에 고정
+    var front = [];
+    if (addSheet) front.push(SHEET);
+    cols = front.concat(cols.filter(function(c){ return front.indexOf(c) < 0; }));
+
+    // 중복 처리
+    var dupInfo = [];
+    if (S.dedupe !== '__none' && (S.dedupe === '__all' || colSet[S.dedupe])) {
+      var seenKey = {}, kept = [];
+      rows.forEach(function(r){
+        var key;
+        if (S.dedupe === '__all') {
+          key = cols.filter(function(c){ return c !== SRC && c !== SHEET; }).map(function(c){ return String(r[c] === undefined ? '' : r[c]); }).join('\u0001');
+        } else {
+          key = cellStr(r[S.dedupe]);
+          if (key === '') { kept.push(r); return; }
+        }
+        if (seenKey[key]) {
+          dupInfo.push({ key: S.dedupe === '__all' ? '(모든 열 동일)' : key, removed: r.__src || '', kept: seenKey[key].__src || '' });
+        } else { seenKey[key] = r; kept.push(r); }
+      });
+      rows = kept;
+    }
+
+    S.cols = cols; S.rows = rows; S.dupInfo = dupInfo; S.mismatch = mismatch;
+  }
+
+  /* ---------- 화면 ---------- */
+  function fillSelect(sel, items, current){
+    sel.innerHTML = items.map(function(it){
+      return '<option value="' + esc(it[0]) + '"' + (it[0] === current ? ' selected' : '') + '>' + esc(it[1]) + '</option>';
+    }).join('');
+  }
+
+  function refresh(){
+    renderFiles();
+    merge();
+
+    // 중복 처리 select
+    var dItems = [['__none','중복 제거 안 함'], ['__all','모든 열이 같은 행 제거']];
+    S.cols.forEach(function(c){ if (c !== SRC && c !== SHEET) dItems.push([c, '「' + c + '」이(가) 같으면 제거']); });
+    if (!dItems.some(function(x){ return x[0] === S.dedupe; })) S.dedupe = '__none';
+    fillSelect($('dedupe'), dItems, S.dedupe);
+
+    // 경고
+    var w = '';
+    if (S.mismatch.length) {
+      w += '<div class="notice">⚠ 아래 파일은 첫 번째 파일과 열 구성이 달라, 열 이름이 같은 항목끼리만 합쳐지고 나머지는 별도 열로 추가됩니다.<br>' + S.mismatch.map(esc).join(', ') + '</div>';
+    }
+    if (S.dupInfo.length) {
+      w += '<div class="notice ok">중복된 ' + S.dupInfo.length + '행을 제외했습니다. 예: ' +
+        S.dupInfo.slice(0, 5).map(function(d){ return esc(d.key) + ' (' + esc(d.removed) + ' → ' + esc(d.kept) + '와 중복)'; }).join(', ') +
+        (S.dupInfo.length > 5 ? ' …' : '') + '</div>';
+    }
+    $('warn').innerHTML = w;
+
+    renderResult();
+    renderSummary();
+  }
+
+  function sortedFiltered(){
+    var rows = S.rows;
+    if (S.q) {
+      var q = S.q.toLowerCase();
+      rows = rows.filter(function(r){ return S.cols.some(function(c){ return String(r[c] === undefined ? '' : r[c]).toLowerCase().indexOf(q) >= 0; }); });
+    }
+    if (S.sortKey) {
+      var k = S.sortKey, d = S.sortDir;
+      rows = rows.slice().sort(function(a, b){
+        var x = a[k], y = b[k];
+        if (typeof x === 'number' && typeof y === 'number') return (x - y) * d;
+        return String(x === undefined ? '' : x).localeCompare(String(y === undefined ? '' : y), 'ko', {numeric:true}) * d;
+      });
+    }
+    return rows;
+  }
+
+  function renderResult(){
+    var has = S.rows.length > 0;
+    $('dlCard').classList.toggle('hidden', !has);
+    if (!has) {
+      $('resBody').innerHTML = '<div class="empty">' + (S.files.length ? '합칠 데이터가 없습니다. 헤더 행 번호와 선택한 시트를 확인해 주세요.' : '파일을 올리면 결과가 여기에 표시됩니다.') + '</div>';
+      return;
+    }
+    var fileCount = S.files.filter(function(f){ return f.sheets.some(function(s){ return s.use; }); }).length;
+    var html = '<div class="stats">' +
+      '<div class="stat"><b>' + fileCount + '</b><span>파일</span></div>' +
+      '<div class="stat"><b>' + S.rows.length.toLocaleString() + '</b><span>합친 행 수</span></div>' +
+      '<div class="stat"><b>' + S.cols.length + '</b><span>열 수</span></div>' +
+      '<button class="primary" id="dlTop" style="margin-left:auto;align-self:center;padding:10px 20px;font-size:16px">⬇ 취합 결과 엑셀로 다운로드</button></div>' +
+      '<div class="bar"><input type="text" id="q" placeholder="검색 (이름, 강좌 등)" style="max-width:280px" value="' + esc(S.q) + '">' +
+      '<span class="small" id="shown"></span></div>' +
+      '<div class="tw"><table><thead><tr>' +
+      S.cols.map(function(c){
+        var arrow = S.sortKey === c ? (S.sortDir > 0 ? ' ▲' : ' ▼') : '';
+        return '<th data-c="' + esc(c) + '">' + esc(c) + arrow + '</th>';
+      }).join('') + '</tr></thead><tbody id="tb"></tbody></table></div>';
+    $('resBody').innerHTML = html;
+    drawRows();
+    $('dlTop').addEventListener('click', downloadXlsx);
+    $('q').addEventListener('input', function(e){ S.q = e.target.value; drawRows(); });
+    $('resBody').querySelector('thead').addEventListener('click', function(e){
+      var c = e.target.dataset.c; if (c === undefined) return;
+      if (S.sortKey === c) S.sortDir *= -1; else { S.sortKey = c; S.sortDir = 1; }
+      renderResult();
+    });
+  }
+
+  function drawRows(){
+    var rows = sortedFiltered(), LIM = 300;
+    $('tb').innerHTML = rows.slice(0, LIM).map(function(r){
+      return '<tr>' + S.cols.map(function(c){ return '<td>' + esc(r[c] === undefined ? '' : r[c]) + '</td>'; }).join('') + '</tr>';
+    }).join('');
+    $('shown').textContent = rows.length.toLocaleString() + '행 중 ' + Math.min(LIM, rows.length).toLocaleString() + '행 표시 (전체는 파일로 저장됩니다)';
+  }
+
+  /* ---------- 집계 ---------- */
+  function buildCount(col){
+    var m = {}, order = [];
+    S.rows.forEach(function(r){
+      var v = cellStr(r[col]) || '(빈 값)';
+      if (!m[v]) { m[v] = 0; order.push(v); }
+      m[v]++;
+    });
+    return order.map(function(v){ return [v, m[v]]; }).sort(function(a, b){ return b[1] - a[1] || nat(a[0], b[0]); });
+  }
+  function buildCross(col){
+    var vals = buildCount(col).map(function(x){ return x[0]; }).sort(nat);
+    var srcs = [], map = {};
+    S.rows.forEach(function(r){
+      var s = r.__src || '(전체)', v = cellStr(r[col]) || '(빈 값)';
+      if (!map[s]) { map[s] = {}; srcs.push(s); }
+      map[s][v] = (map[s][v] || 0) + 1;
+    });
+    return { vals: vals, srcs: srcs, map: map };
+  }
+
+  function renderSummary(){
+    var cand = S.cols.filter(function(c){ return c !== SRC && c !== SHEET; });
+    var has = S.rows.length > 0 && cand.length > 0;
+    $('sumCard').classList.toggle('hidden', !has);
+    if (!has) return;
+    if (cand.indexOf(S.sumCol) < 0) {
+      // 값 종류가 적은(2~30개) 텍스트 열을 우선 추천
+      var best = null;
+      cand.forEach(function(c){
+        if (best) return;
+        var n = buildCount(c).length;
+        var isText = S.rows.some(function(r){ return typeof r[c] === 'string' && r[c] !== ''; });
+        if (isText && n >= 2 && n <= 30 && n < S.rows.length) best = c;
+      });
+      S.sumCol = best || cand[cand.length - 1];
+    }
+    fillSelect($('sumCol'), cand.map(function(c){ return [c, c]; }), S.sumCol);
+
+    var cnt = buildCount(S.sumCol), max = cnt[0] ? cnt[0][1] : 1, total = S.rows.length;
+    var html = '<div class="tw" style="max-height:320px"><table><thead><tr><th style="cursor:default">' + esc(S.sumCol) +
+      '</th><th class="n" style="cursor:default">인원(건수)</th><th style="cursor:default;width:45%">비율</th></tr></thead><tbody>' +
+      cnt.map(function(x){
+        return '<tr><td>' + esc(x[0]) + '</td><td class="n">' + x[1].toLocaleString() + '</td><td><div class="cnt"><i style="width:' +
+          Math.max(2, Math.round(x[1] / max * 100)) + '%"></i><span class="small">' + (x[1] / total * 100).toFixed(1) + '%</span></div></td></tr>';
+      }).join('') + '</tbody></table></div>';
+
+    var hasSrc = S.rows.some(function(r){ return !!r.__src; });
+    if (hasSrc) {
+      var cr = buildCross(S.sumCol);
+      if (cr.srcs.length > 1 && cr.vals.length <= 40) {
+        html += '<h3 style="font-size:15px;margin:18px 0 8px">출처 파일별 교차집계</h3><div class="tw" style="max-height:320px"><table><thead><tr><th style="cursor:default">' + SRC + '</th>' +
+          cr.vals.map(function(v){ return '<th class="n" style="cursor:default">' + esc(v) + '</th>'; }).join('') +
+          '<th class="n" style="cursor:default">합계</th></tr></thead><tbody>' +
+          cr.srcs.map(function(s){
+            var sum = 0;
+            var tds = cr.vals.map(function(v){ var n = cr.map[s][v] || 0; sum += n; return '<td class="n">' + (n || '') + '</td>'; }).join('');
+            return '<tr><td>' + esc(s) + '</td>' + tds + '<td class="n"><b>' + sum + '</b></td></tr>';
+          }).join('') + '</tbody></table></div>';
+      }
+    }
+    $('sumBody').innerHTML = html;
+  }
+
+  /* ---------- 내려받기 ---------- */
+  function stamp(){
+    var d = new Date(), p = function(n){ return String(n).padStart(2, '0'); };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate());
+  }
+  function widths(aoa){
+    var w = [];
+    aoa.forEach(function(r){ r.forEach(function(v, i){
+      var len = 0; String(v === undefined ? '' : v).split('').forEach(function(ch){ len += ch.charCodeAt(0) > 255 ? 2 : 1; });
+      w[i] = Math.max(w[i] || 8, Math.min(len + 2, 50));
+    }); });
+    return w.map(function(x){ return {wch: x}; });
+  }
+  function dataAoa(){
+    return [S.cols].concat(S.rows.map(function(r){ return S.cols.map(function(c){ return r[c] === undefined ? '' : r[c]; }); }));
+  }
+
+  function saveBlob(blob, filename){
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+  }
+
+  function downloadXlsx(){
+    if (!S.rows.length) { alert('먼저 엑셀 파일을 올려 주세요.'); return; }
+    var wb = XLSX.utils.book_new();
+    var a = dataAoa(), ws = XLSX.utils.aoa_to_sheet(a);
+    ws['!cols'] = widths(a); ws['!freeze'] = {xSplit:0, ySplit:1};
+    ws['!autofilter'] = { ref: XLSX.utils.encode_range({s:{r:0,c:0}, e:{r:a.length - 1, c:S.cols.length - 1}}) };
+    XLSX.utils.book_append_sheet(wb, ws, '통합');
+
+    if (S.sumCol) {
+      var cnt = buildCount(S.sumCol), total = S.rows.length;
+      var sa = [[S.sumCol, '인원(건수)', '비율']].concat(cnt.map(function(x){ return [x[0], x[1], x[1] / total]; }));
+      sa.push(['합계', total, 1]);
+      var ws2 = XLSX.utils.aoa_to_sheet(sa); ws2['!cols'] = widths(sa);
+      for (var i = 1; i < sa.length; i++) { var cell = ws2[XLSX.utils.encode_cell({r:i, c:2})]; if (cell) cell.z = '0.0%'; }
+      XLSX.utils.book_append_sheet(wb, ws2, '집계');
+
+      if (S.rows.some(function(r){ return !!r.__src; })) {
+        var cr = buildCross(S.sumCol);
+        var xa = [[SRC].concat(cr.vals, ['합계'])];
+        cr.srcs.forEach(function(s){
+          var sum = 0, row = [s];
+          cr.vals.forEach(function(v){ var n = cr.map[s][v] || 0; sum += n; row.push(n); });
+          row.push(sum); xa.push(row);
+        });
+        var tot = ['합계'], g = 0;
+        cr.vals.forEach(function(v){ var t = 0; cr.srcs.forEach(function(s){ t += cr.map[s][v] || 0; }); g += t; tot.push(t); });
+        tot.push(g); xa.push(tot);
+        var ws3 = XLSX.utils.aoa_to_sheet(xa); ws3['!cols'] = widths(xa);
+        XLSX.utils.book_append_sheet(wb, ws3, '출처별 교차집계');
+      }
+    }
+    try {
+      var out = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+      saveBlob(new Blob([out], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}), '통합_' + stamp() + '.xlsx');
+    } catch (err) {
+      alert('엑셀 저장 중 오류가 발생했습니다: ' + err.message);
+    }
+  }
+  $('dlXlsx').addEventListener('click', downloadXlsx);
+
+  $('dlCsv').addEventListener('click', function(){
+    var ws = XLSX.utils.aoa_to_sheet(dataAoa());
+    var csv = '\ufeff' + XLSX.utils.sheet_to_csv(ws);
+    saveBlob(new Blob([csv], {type:'text/csv;charset=utf-8'}), '통합_' + stamp() + '.csv');
+  });
+
+  /* ---------- 이벤트 ---------- */
+  ['hdr','addSheet','skipEmpty'].forEach(function(id){ $(id).addEventListener('change', refresh); });
+  $('dedupe').addEventListener('change', function(e){ S.dedupe = e.target.value; refresh(); });
+  $('sumCol').addEventListener('change', function(e){ S.sumCol = e.target.value; renderSummary(); });
+
+  refresh();
+})();
+</script>
+</body>
+</html>
